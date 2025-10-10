@@ -1,4 +1,4 @@
-import { useState } from 'react';
+can import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Building2, CheckCircle2, ShieldCheck, Sparkles, Users2 } from 'lucide-react';
 import { clsx } from 'clsx';

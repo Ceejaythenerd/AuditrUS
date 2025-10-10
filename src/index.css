@@ -1,3 +1,13 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer components {
+  .auditrus-panel {
+    @apply border border-slate-300 dark:border-slate-700;
+  }
+
+  .auditrus-panel-strong {
+    @apply border border-slate-400 dark:border-slate-600;
+  }
+}

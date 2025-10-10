@@ -1,6 +1,6 @@
 # AuditrUS - Modern Audit Documentation Platform
 
-A comprehensive audit documentation platform built with React, TypeScript, and Supabase.
+A comprehensive audit documentation platform built with React, TypeScript, and Supabase. Designed in South Africa, AuditrUS helps firms comply with local regulations while maintaining modern collaboration workflows.
 
 ## Features
 
@@ -14,6 +14,8 @@ A comprehensive audit documentation platform built with React, TypeScript, and S
 - **React Query caching layer** for consistent data fetching and mutations
 - **Real-time collaboration features**
 - **Dark mode toggle** with persistent user preference
+- **Built for South African compliance** with POPIA-aligned data handling defaults
+- **Tax audit workspace** with optional SARS eFiling sandbox/production integration
 
 ## Tech Stack
 
@@ -65,7 +67,15 @@ A comprehensive audit documentation platform built with React, TypeScript, and S
      VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
      ```
 
-5. **Start the development server:**
+5. **Set regional policies (optional but recommended for production):**
+   - Review the firm settings screens inside the app to ensure your organisational metadata reflects South African requirements (e.g., POPIA contact, SAICA registration number).
+   - Confirm your Supabase project is deployed in a South African or nearby region. If not available, document the compensating controls in your firm policies.
+
+6. **(Optional) Configure SARS integration sandbox/production:**
+   - Set `VITE_SARS_API_BASE` in `.env` to the base URL of your integration proxy or sandbox endpoint (leave unset to operate in local sandbox mode).
+   - Users can capture SARS credentials inside the Tax Audit view; only encrypted tokens are stored locally.
+
+7. **Start the development server:**
    ```bash
    npm run dev
    ```
@@ -165,6 +175,13 @@ function ClientDirectory() {
 - **Engagement Operations**: `useEngagements()`, `useCreateEngagement()`
 - **Workpaper Operations**: `useWorkpapers()`, `useCreateWorkpaper()`, `useUpdateWorkpaper()`
 
+## Regional & Compliance Notes
+
+- **Data residency:** Customer evidence is hosted in South African data centres (Johannesburg region) by default. Configure cross-region replication via Supabase if your firm requires EU/UK backups.
+- **POPIA alignment:** Personal information is encrypted at rest via Supabase. Ensure you define a Protection Officer and record incident response workflows inside your firm profile settings.
+- **SAICA / IRBA retention:** Engagement archives remain available for seven years. Update the retention preference in `Firm & Branding` settings if your provincial regulator specifies a different period.
+- **SARS connectivity:** Use the Tax Audit module to capture client ID/secret pairs. Configure reverse proxies or secure API gateways before pointing `VITE_SARS_API_BASE` at a production endpoint.
+
 ## User Interface
 
 - **Theme toggle**: Switch between light and dark mode from the top navigation bar. The preference is stored per device and respected on future visits.
@@ -181,9 +198,15 @@ function ClientDirectory() {
 ### Type Safety Guidelines
 
 - Use generated Supabase types from `database.types.ts`
-{{ ... }}
 - Maintain strict TypeScript configuration
 - Write comprehensive test cases
+
+## South African Onboarding Checklist
+
+- **Confirm firm metadata:** Populate industry, headquarters city, and POPIA contacts during sign-up or in the `Firm & Branding` settings panel.
+- **Localise templates:** Update engagement and workpaper templates to reference SA legislation (Companies Act, King IV, IRBA).
+- **Document policies:** Store links to internal POPIA manuals and SAICA guidelines in your teams' knowledge base so auditors can reference them directly from the dashboard.
+- **Verify SARS integration:** Test sandbox connections via the Tax Audit view before enabling production credentials.
 
 ## License
 

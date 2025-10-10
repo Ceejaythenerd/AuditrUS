@@ -44,20 +44,12 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
   };
 
   return (
-    <div className="flex h-full bg-slate-100 dark:bg-slate-900">
+    <div className="flex h-full bg-gradient-to-br from-slate-50 via-white to-slate-100 dark:bg-gradient-to-br dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-        <header className="mb-8">
-          <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl dark:text-slate-100">AuditrUS Dashboard</h1>
-          <p className="mt-1 text-sm text-gray-600 sm:text-base dark:text-slate-300">Welcome back to AuditrUS, {profile?.full_name}</p>
-          <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-            <button
-              type="button"
-              onClick={() => onNavigate?.('profile')}
-              className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white px-3 py-1.5 text-blue-600 shadow-sm transition hover:border-blue-300 hover:bg-blue-50 dark:border-blue-500/40 dark:bg-slate-800 dark:text-blue-200 dark:hover:bg-blue-500/10"
-            >
-              View profile
-            </button>
-          </div>
+        <header className="mb-8 rounded-3xl auditrus-panel bg-white/95 p-6 shadow-xl ring-1 ring-white/30 backdrop-blur-sm transition-all dark:border-slate-800/80 dark:bg-slate-800/90 dark:ring-0 dark:shadow-slate-900/50 dark:shadow-black/50">
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl dark:text-slate-100">AuditrUS Dashboard</h1>
+          <p className="mt-2 text-sm text-slate-600 sm:text-base dark:text-slate-300">Welcome back, {profile?.full_name}. Here's a quick pulse check on your firm.</p>
+          <div className="mt-5 h-px w-full bg-gradient-to-r from-transparent via-slate-200 to-transparent dark:via-slate-700" />
         </header>
 
         <DashboardSection
@@ -132,28 +124,32 @@ function StatsGrid({ onNavigate }: StatsGridProps) {
       name: 'Active Engagements',
       value: stats.activeEngagements,
       icon: TrendingUp,
-      color: 'bg-blue-500',
+      accent: 'text-blue-600 dark:text-blue-300',
+      iconTone: 'bg-blue-500/15 text-blue-600 dark:bg-blue-500/20 dark:text-blue-200',
       onClick: () => onNavigate?.('engagements'),
     },
     {
       name: 'Total Workpapers',
       value: stats.totalWorkpapers,
       icon: FileText,
-      color: 'bg-green-500',
+      accent: 'text-emerald-600 dark:text-emerald-300',
+      iconTone: 'bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-200',
       onClick: () => onNavigate?.('workpapers'),
     },
     {
       name: 'Pending Reviews',
       value: stats.pendingReviews,
       icon: CheckCircle,
-      color: 'bg-amber-500',
+      accent: 'text-amber-600 dark:text-amber-300',
+      iconTone: 'bg-amber-500/15 text-amber-600 dark:bg-amber-500/20 dark:text-amber-200',
       onClick: () => onNavigate?.('workpapers'),
     },
     {
       name: 'Team Members',
       value: stats.teamMembers,
       icon: Users,
-      color: 'bg-violet-500',
+      accent: 'text-violet-600 dark:text-violet-300',
+      iconTone: 'bg-violet-500/15 text-violet-600 dark:bg-violet-500/20 dark:text-violet-200',
       onClick: () => onNavigate?.('team'),
     },
   ];
@@ -179,13 +175,16 @@ function StatsGrid({ onNavigate }: StatsGridProps) {
           key={stat.name}
           type="button"
           onClick={stat.onClick}
-          className="rounded-lg bg-white p-6 text-left shadow transition-all hover:-translate-y-1 hover:shadow-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-slate-800 dark:shadow-slate-900/50"
+          className="group rounded-2xl border auditrus-panel bg-white/95 p-6 text-left shadow-sm transition-all hover:-translate-y-1 hover:bg-white hover:shadow-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-700 dark:bg-slate-900/75 dark:text-slate-100 dark:hover:bg-slate-900"
         >
-          <div className={`mb-4 flex h-12 w-12 items-center justify-center rounded-lg ${stat.color}`}>
-            <stat.icon className="h-6 w-6 text-white" />
+          <div className={`mb-4 flex h-12 w-12 items-center justify-center rounded-xl ${stat.iconTone}`}>
+            <stat.icon className="h-6 w-6" />
           </div>
-          <p className="font-medium text-gray-600 dark:text-slate-300">{stat.name}</p>
-          <p className="mt-2 text-3xl font-bold text-gray-900 dark:text-slate-100">{stat.value}</p>
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-300">{stat.name}</p>
+          <p className="mt-2 text-3xl font-semibold tracking-tight text-slate-900 transition-colors group-hover:text-slate-950 dark:text-slate-100">{stat.value}</p>
+          <span className={`mt-3 inline-flex items-center text-xs font-semibold uppercase tracking-wide ${stat.accent}`}>
+            View details
+          </span>
         </button>
       ))}
     </div>
@@ -273,15 +272,15 @@ function DashboardSection({ title, sectionKey, isCollapsed, toggleCollapse, chil
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg bg-white shadow dark:bg-slate-800 dark:shadow-slate-900/40">
+    <div className="rounded-3xl border auditrus-panel bg-white/95 shadow-lg shadow-slate-200/60 backdrop-blur-sm transition dark:border-slate-800/80 dark:bg-slate-900/80 dark:shadow-black/40">
       <button
-        className="flex w-full items-center justify-between p-4 sm:p-6 text-gray-900 dark:text-slate-100"
+        className="flex w-full items-center justify-between rounded-3xl border-b border-slate-100/60 p-4 sm:p-6 text-gray-900 transition hover:bg-slate-50/70 dark:border-slate-700/50 dark:text-slate-100 dark:hover:bg-slate-800/70"
         onClick={() => toggleCollapse(sectionKey)}
       >
         <h2 className="text-lg font-bold">{title}</h2>
         <ChevronDown className={`transform transition-transform ${isCollapsed ? '' : 'rotate-180'}`} />
       </button>
-      {!isCollapsed && <div className="px-4 pb-4 sm:px-6 sm:pb-6 text-gray-700 dark:text-slate-200">{children}</div>}
+      {!isCollapsed && <div className="px-4 pb-5 sm:px-6 sm:pb-7 text-gray-700 dark:bg-transparent dark:text-slate-200">{children}</div>}
     </div>
   );
 }

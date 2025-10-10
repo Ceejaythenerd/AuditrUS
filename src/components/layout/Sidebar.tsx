@@ -24,6 +24,7 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
     { id: 'clients', name: 'Clients', icon: Building2 },
     { id: 'engagements', name: 'Engagements', icon: FolderOpen },
     { id: 'workpapers', name: 'Workpapers', icon: FileText },
+    { id: 'tax', name: 'Tax Audit', icon: FileText },
     { id: 'time', name: 'Time Tracking', icon: Clock },
     { id: 'reports', name: 'Reports', icon: BarChart3 },
     { id: 'team', name: 'Team', icon: Users },
@@ -32,7 +33,7 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
 
   return (
     <div className="w-64 bg-slate-900 text-white h-screen flex flex-col dark:bg-slate-950 dark:text-slate-100">
-      <div className="p-6 border-b border-slate-700 dark:border-slate-800">
+      <div className="p-6 border-b border-slate-800">
         <h1 className="text-xl font-bold">AuditrUS</h1>
         <p className="text-sm text-slate-400 mt-1 dark:text-slate-500">Professional Edition</p>
       </div>
@@ -59,7 +60,7 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
         })}
       </nav>
 
-      <div className="p-4 border-t border-slate-700 dark:border-slate-800">
+      <div className="p-4 border-t auditrus-panel bg-slate-900/80 dark:border-slate-800">
         <button
           type="button"
           onClick={() => onViewChange('profile')}

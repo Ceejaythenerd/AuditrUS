@@ -1,96 +1,288 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
-import { User, Building2, Shield, Bell, Save, Edit2 } from 'lucide-react';
+import {
+  SlidersHorizontal,
+  Building2,
+  Shield,
+  Bell,
+  Database,
+  Save,
+  Mail,
+  CalendarClock,
+  Loader2,
+} from 'lucide-react';
+
+const PREFERENCES_KEY = 'auditrus.preferences';
+const NOTIFICATIONS_KEY = 'auditrus.notificationPrefs';
+
+type Preferences = {
+  defaultLandingView: 'dashboard' | 'clients' | 'engagements' | 'workpapers' | 'reports';
+  autoSaveDrafts: boolean;
+  rememberFilters: boolean;
+  surfaceDeadlines: boolean;
+};
+
+type NotificationPrefs = {
+  emailSummary: boolean;
+  workpaperComments: boolean;
+  deadlineAlerts: boolean;
+  weeklyDigest: boolean;
+};
+
+type FirmSettings = {
+  industry: string;
+  team_size: string;
+  fiscal_year_end: string;
+  timezone: string;
+  phone_number: string;
+  website: string;
+  headquarters: {
+    city: string;
+    country: string;
+  };
+};
+
+type FirmFormState = {
+  name: string;
+  slug: string;
+  settings: FirmSettings;
+};
+
+const createEmptyFirmSettings = (): FirmSettings => ({
+  industry: '',
+  team_size: '',
+  fiscal_year_end: '',
+  timezone: '',
+  phone_number: '',
+  website: '',
+  headquarters: {
+    city: '',
+    country: '',
+  },
+});
+
+const createEmptyFirmForm = (): FirmFormState => ({
+  name: '',
+  slug: '',
+  settings: createEmptyFirmSettings(),
+});
 
 export function SettingsView() {
   const { profile } = useAuth();
-  const [activeTab, setActiveTab] = useState('profile');
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [activeTab, setActiveTab] = useState('general');
+  const [preferences, setPreferences] = useState<Preferences>({
+    defaultLandingView: 'dashboard',
+    autoSaveDrafts: true,
+    rememberFilters: true,
+    surfaceDeadlines: true,
+  });
+  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPrefs>({
+    emailSummary: true,
+    workpaperComments: true,
+    deadlineAlerts: true,
+    weeklyDigest: false,
+  });
+  const [passwordData, setPasswordData] = useState({ newPassword: '', confirmPassword: '' });
+  const [firmData, setFirmData] = useState<FirmFormState>(createEmptyFirmForm());
+  const [loadingFirm, setLoadingFirm] = useState(false);
+  const [savingFirm, setSavingFirm] = useState(false);
+  const [savingPreferences, setSavingPreferences] = useState(false);
+  const [savingNotifications, setSavingNotifications] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const [profileData, setProfileData] = useState({
-    full_name: profile?.full_name || '',
-    email: profile?.email || '',
-  });
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
 
-  const [passwordData, setPasswordData] = useState({
-    currentPassword: '',
-    newPassword: '',
-    confirmPassword: '',
-  });
+    try {
+      const storedPreferences = window.localStorage.getItem(PREFERENCES_KEY);
+      if (storedPreferences) {
+        setPreferences((current) => ({ ...current, ...JSON.parse(storedPreferences) }));
+      }
+    } catch (parseError) {
+      console.warn('Unable to parse stored preferences', parseError);
+    }
 
-  const [firmData, setFirmData] = useState({
-    name: '',
-    slug: '',
-  });
+    try {
+      const storedNotifications = window.localStorage.getItem(NOTIFICATIONS_KEY);
+      if (storedNotifications) {
+        setNotificationPrefs((current) => ({ ...current, ...JSON.parse(storedNotifications) }));
+      }
+    } catch (parseError) {
+      console.warn('Unable to parse notification preferences', parseError);
+    }
+  }, []);
 
   useEffect(() => {
-    if (profile) {
-      setProfileData({
-        full_name: profile.full_name || '',
-        email: profile.email || '',
-      });
-      fetchFirmData();
+    if (profile?.firm_id) {
+      fetchFirmData(profile.firm_id);
     }
-  }, [profile]);
+  }, [profile?.firm_id]);
 
-  const fetchFirmData = async () => {
-    if (!profile?.firm_id) return;
+  useEffect(() => {
+    if (!success) return;
+    const timer = setTimeout(() => setSuccess(''), 3500);
+    return () => clearTimeout(timer);
+  }, [success]);
 
-    const { data } = await supabase
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(''), 4000);
+    return () => clearTimeout(timer);
+  }, [error]);
+
+  const isFirmLeader = profile?.role === 'partner' || profile?.role === 'admin';
+
+  const fetchFirmData = async (firmId: string) => {
+    setLoadingFirm(true);
+    const { data, error: firmError } = await supabase
       .from('firms')
-      .select('name, slug')
-      .eq('id', profile.firm_id)
+      .select('name, slug, settings')
+      .eq('id', firmId)
       .single();
 
+    if (firmError) {
+      console.warn('Unable to fetch firm record', firmError);
+      setLoadingFirm(false);
+      return;
+    }
+
     if (data) {
-      setFirmData(data);
+      setFirmData({
+        name: data.name ?? '',
+        slug: data.slug ?? '',
+        settings: {
+          ...createEmptyFirmSettings(),
+          ...(data.settings ?? {}),
+          headquarters: {
+            ...createEmptyFirmSettings().headquarters,
+            ...(data.settings?.headquarters ?? {}),
+          },
+        },
+      });
     }
+    setLoadingFirm(false);
   };
 
-  const handleProfileUpdate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
+  const updateFirmSettings = <K extends keyof FirmSettings>(key: K, value: string) => {
+    setFirmData((current) => ({
+      ...current,
+      settings: {
+        ...current.settings,
+        [key]: value,
+      },
+    }));
+  };
+
+  const updateHeadquarters = (key: 'city' | 'country', value: string) => {
+    setFirmData((current) => ({
+      ...current,
+      settings: {
+        ...current.settings,
+        headquarters: {
+          ...current.settings.headquarters,
+          [key]: value,
+        },
+      },
+    }));
+  };
+
+  const handleFirmSave = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!profile?.firm_id) return;
+
+    setSavingFirm(true);
     setError('');
     setSuccess('');
 
-    const { error: updateError } = await supabase
-      .from('profiles')
-      .update({
-        full_name: profileData.full_name,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', profile?.id);
+    const payload = {
+      name: firmData.name.trim(),
+      slug: firmData.slug.trim(),
+      settings: {
+        ...firmData.settings,
+        industry: firmData.settings.industry.trim(),
+        team_size: firmData.settings.team_size.trim(),
+        fiscal_year_end: firmData.settings.fiscal_year_end.trim(),
+        timezone: firmData.settings.timezone.trim(),
+        phone_number: firmData.settings.phone_number.trim(),
+        website: firmData.settings.website.trim(),
+        headquarters: {
+          city: firmData.settings.headquarters.city.trim(),
+          country: firmData.settings.headquarters.country.trim(),
+        },
+      },
+    };
 
-    if (updateError) {
-      setError(updateError.message);
+    const { error: firmUpdateError } = await supabase.from('firms').update(payload).eq('id', profile.firm_id);
+
+    if (firmUpdateError) {
+      setError(firmUpdateError.message);
     } else {
-      setSuccess('Profile updated successfully!');
-      setEditing(false);
-      setTimeout(() => setSuccess(''), 3000);
+      setSuccess('Firm settings updated successfully.');
     }
 
-    setSaving(false);
+    setSavingFirm(false);
   };
 
-  const handlePasswordChange = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
+  const handlePreferencesSave = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSavingPreferences(true);
     setError('');
     setSuccess('');
+
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences));
+      }
+      setSuccess('Preferences updated successfully.');
+    } catch (storageError) {
+      setError('We could not save your preferences locally.');
+    } finally {
+      setSavingPreferences(false);
+    }
+  };
+
+  const handleNotificationSave = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSavingNotifications(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(notificationPrefs));
+      }
+      setSuccess('Notification preferences saved.');
+    } catch (storageError) {
+      setError('We could not save your notification preferences.');
+    } finally {
+      setSavingNotifications(false);
+    }
+  };
+
+  const handlePasswordChange = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSavingPassword(true);
+    setError('');
+    setSuccess('');
+
+    if (!passwordData.newPassword || !passwordData.confirmPassword) {
+      setError('Please complete both password fields.');
+      setSavingPassword(false);
+      return;
+    }
 
     if (passwordData.newPassword !== passwordData.confirmPassword) {
-      setError('New passwords do not match');
-      setSaving(false);
+      setError('Passwords do not match.');
+      setSavingPassword(false);
       return;
     }
 
     if (passwordData.newPassword.length < 8) {
-      setError('Password must be at least 8 characters');
-      setSaving(false);
+      setError('Password must be at least 8 characters long.');
+      setSavingPassword(false);
       return;
     }
 
@@ -101,55 +293,66 @@ export function SettingsView() {
     if (updateError) {
       setError(updateError.message);
     } else {
-      setSuccess('Password changed successfully!');
-      setPasswordData({
-        currentPassword: '',
-        newPassword: '',
-        confirmPassword: '',
-      });
-      setTimeout(() => setSuccess(''), 3000);
+      setSuccess('Password updated successfully.');
+      setPasswordData({ newPassword: '', confirmPassword: '' });
     }
 
-    setSaving(false);
+    setSavingPassword(false);
+  };
+
+  const togglePreference = (key: keyof Preferences) => {
+    setPreferences((current) => ({
+      ...current,
+      [key]: !current[key],
+    }));
+  };
+
+  const toggleNotificationPref = (key: keyof NotificationPrefs) => {
+    setNotificationPrefs((current) => ({
+      ...current,
+      [key]: !current[key],
+    }));
   };
 
   const tabs = [
-    { id: 'profile', name: 'Profile', icon: User },
-    { id: 'firm', name: 'Firm Settings', icon: Building2 },
+    { id: 'general', name: 'App Preferences', icon: SlidersHorizontal },
+    { id: 'firm', name: 'Firm & Branding', icon: Building2 },
     { id: 'security', name: 'Security', icon: Shield },
     { id: 'notifications', name: 'Notifications', icon: Bell },
+    { id: 'compliance', name: 'Data & Compliance', icon: Database },
   ];
 
   return (
-    <div className="p-8 bg-slate-100 dark:bg-slate-900 dark:text-slate-100 min-h-full">
+    <div className="min-h-full bg-slate-100 p-8 dark:bg-slate-900 dark:text-slate-100">
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-gray-900 dark:text-slate-100">Settings</h1>
-        <p className="text-gray-600 mt-2 dark:text-slate-300">Manage your account and preferences</p>
+        <p className="mt-2 text-gray-600 dark:text-slate-300">Configure how AuditrUS behaves for your workspace.</p>
       </div>
 
       {error && (
-        <div className="mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg dark:bg-red-500/10 dark:border-red-500/40 dark:text-red-200">
+        <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200">
           {error}
         </div>
       )}
 
       {success && (
-        <div className="mb-6 bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg dark:bg-emerald-500/10 dark:border-emerald-500/40 dark:text-emerald-200">
+        <div className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-200">
           {success}
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
         <div className="lg:col-span-1">
           <nav className="space-y-1">
             {tabs.map((tab) => {
               const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
-                    activeTab === tab.id
+                  className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left transition ${
+                    isActive
                       ? 'bg-blue-50 text-blue-700 font-medium dark:bg-blue-500/20 dark:text-blue-200'
                       : 'text-gray-700 hover:bg-gray-50 dark:text-slate-300 dark:hover:bg-slate-800'
                   }`}
@@ -163,277 +366,487 @@ export function SettingsView() {
         </div>
 
         <div className="lg:col-span-3">
-          <div className="bg-white rounded-lg shadow dark:bg-slate-800 dark:shadow-slate-900/40 dark:text-slate-100">
-            {activeTab === 'profile' && (
-              <div className="p-6">
-                <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-xl font-bold text-gray-900 dark:text-slate-100">Profile Information</h2>
-                  {!editing && (
-                    <button
-                      onClick={() => setEditing(true)}
-                      className="flex items-center gap-2 text-blue-600 hover:text-blue-700 text-sm font-medium dark:text-blue-300 dark:hover:text-blue-200"
+          <div className="rounded-xl bg-white shadow dark:bg-slate-800 dark:shadow-slate-900/40">
+            {activeTab === 'general' && (
+              <div className="space-y-6 p-6">
+                <header className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <h2 className="text-xl font-bold text-gray-900 dark:text-slate-100">App Preferences</h2>
+                    <p className="text-sm text-slate-500 dark:text-slate-400">Tailor the default experience when you sign in.</p>
+                  </div>
+                  <div className="text-sm text-slate-500 dark:text-slate-400">
+                    <p>Signed in as</p>
+                    <p className="font-medium text-slate-700 dark:text-slate-200">{profile?.full_name}</p>
+                    <p className="text-xs">{profile?.email}</p>
+                  </div>
+                </header>
+
+                <form onSubmit={handlePreferencesSave} className="space-y-6">
+                  <div>
+                    <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-200">
+                      Default landing view
+                    </label>
+                    <select
+                      value={preferences.defaultLandingView}
+                      onChange={(event) =>
+                        setPreferences((current) => ({
+                          ...current,
+                          defaultLandingView: event.target.value as Preferences['defaultLandingView'],
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-500/30"
                     >
-                      <Edit2 className="h-4 w-4" />
-                      Edit
+                      <option value="dashboard">Dashboard overview</option>
+                      <option value="clients">Clients</option>
+                      <option value="engagements">Engagements</option>
+                      <option value="workpapers">Workpapers</option>
+                      <option value="reports">Reports & analytics</option>
+                    </select>
+                  </div>
+
+                  <section className="space-y-4">
+                    <div className="flex items-center justify-between rounded-lg border border-slate-200/80 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-900/40">
+                      <div>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Auto-save engagement drafts</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">Automatically preserve unfinished workpapers and notes.</p>
+                      </div>
+                      <label className="relative inline-flex cursor-pointer items-center">
+                        <input
+                          type="checkbox"
+                          className="peer sr-only"
+                          checked={preferences.autoSaveDrafts}
+                          onChange={() => togglePreference('autoSaveDrafts')}
+                        />
+                        <div className="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-full peer-checked:after:border-white"></div>
+                      </label>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-lg border border-slate-200/80 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-900/40">
+                      <div>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Remember last filters</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">Reapply filters the next time you visit a view.</p>
+                      </div>
+                      <label className="relative inline-flex cursor-pointer items-center">
+                        <input
+                          type="checkbox"
+                          className="peer sr-only"
+                          checked={preferences.rememberFilters}
+                          onChange={() => togglePreference('rememberFilters')}
+                        />
+                        <div className="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-full peer-checked:after:border-white"></div>
+                      </label>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-lg border border-slate-200/80 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-900/40">
+                      <div>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Surface upcoming deadlines</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">Highlight the next five key milestones on your dashboard.</p>
+                      </div>
+                      <label className="relative inline-flex cursor-pointer items-center">
+                        <input
+                          type="checkbox"
+                          className="peer sr-only"
+                          checked={preferences.surfaceDeadlines}
+                          onChange={() => togglePreference('surfaceDeadlines')}
+                        />
+                        <div className="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-full peer-checked:after:border-white"></div>
+                      </label>
+                    </div>
+                  </section>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingPreferences}
+                      className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-60"
+                    >
+                      <Save className="h-4 w-4" />
+                      {savingPreferences ? 'Saving...' : 'Save preferences'}
                     </button>
-                  )}
-                </div>
-
-                <form onSubmit={handleProfileUpdate} className="space-y-6">
-                  <div className="flex items-center gap-4 mb-6">
-                    <div className="h-20 w-20 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-2xl font-bold">
-                      {profile?.full_name?.charAt(0) || 'U'}
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600 dark:text-slate-300">Profile Picture</p>
-                      <button
-                        type="button"
-                        className="text-sm text-blue-600 hover:text-blue-700 font-medium mt-1 dark:text-blue-300 dark:hover:text-blue-200"
-                      >
-                        Change photo
-                      </button>
-                    </div>
                   </div>
-
-                  <div>
-                    <label htmlFor="full_name" className="block text-sm font-medium text-gray-700 mb-1 dark:text-slate-200">
-                      Full Name
-                    </label>
-                    <input
-                      id="full_name"
-                      type="text"
-                      value={profileData.full_name}
-                      onChange={(e) => setProfileData({ ...profileData, full_name: e.target.value })}
-                      disabled={!editing}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-900 dark:border-slate-600 dark:text-slate-100 disabled:bg-gray-50 disabled:text-gray-500 dark:disabled:bg-slate-800/60 dark:disabled:text-slate-400"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1 dark:text-slate-200">
-                      Email Address
-                    </label>
-                    <input
-                      id="email"
-                      type="email"
-                      value={profileData.email}
-                      disabled
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-500 dark:bg-slate-800/60 dark:border-slate-600 dark:text-slate-300"
-                    />
-                    <p className="text-xs text-gray-500 mt-1 dark:text-slate-400">Email cannot be changed</p>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-slate-200">Role</label>
-                    <div className="px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 dark:bg-slate-800/60 dark:border-slate-600">
-                      <span className="text-gray-700 capitalize dark:text-slate-200">{profile?.role}</span>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-slate-200">Account Status</label>
-                    <div className="px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 dark:bg-slate-800/60 dark:border-slate-600">
-                      <span className={`font-medium ${profile?.is_active ? 'text-green-600 dark:text-emerald-300' : 'text-red-600 dark:text-red-300'}`}>
-                        {profile?.is_active ? 'Active' : 'Inactive'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-slate-200">Member Since</label>
-                    <div className="px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 dark:bg-slate-800/60 dark:border-slate-600">
-                      <span className="text-gray-700 dark:text-slate-200">
-                        {profile?.created_at ? new Date(profile.created_at).toLocaleDateString('en-US', {
-                          year: 'numeric',
-                          month: 'long',
-                          day: 'numeric'
-                        }) : 'N/A'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {editing && (
-                    <div className="flex gap-3 pt-4">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditing(false);
-                          setProfileData({
-                            full_name: profile?.full_name || '',
-                            email: profile?.email || '',
-                          });
-                        }}
-                        className="flex-1 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors dark:border-slate-600 dark:hover:bg-slate-700"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={saving}
-                        className="flex-1 flex items-center justify-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 dark:bg-blue-500 dark:hover:bg-blue-600"
-                      >
-                        <Save className="h-4 w-4" />
-                        {saving ? 'Saving...' : 'Save Changes'}
-                      </button>
-                    </div>
-                  )}
                 </form>
               </div>
             )}
 
             {activeTab === 'firm' && (
-              <div className="p-6">
-                <h2 className="text-xl font-bold text-gray-900 mb-6 dark:text-slate-100">Firm Information</h2>
+              <div className="space-y-6 p-6">
+                <header className="space-y-2">
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Firm & Branding</h2>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    Keep these records current so your team and clients see the right context across AuditrUS.
+                  </p>
+                </header>
 
-                <div className="space-y-6">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-slate-200">Firm Name</label>
-                    <div className="px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 dark:bg-slate-800/60 dark:border-slate-600">
-                      <span className="text-gray-700 dark:text-slate-200">{firmData.name || 'Not set'}</span>
+                {loadingFirm ? (
+                  <div className="flex items-center justify-center rounded-lg border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-300">
+                    <Loader2 className="mr-3 h-5 w-5 animate-spin" /> Loading firm profile...
+                  </div>
+                ) : (
+                  <form onSubmit={handleFirmSave} className="space-y-8">
+                    <section className="grid gap-4 sm:grid-cols-2">
+                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                        Firm name
+                        <input
+                          type="text"
+                          value={firmData.name}
+                          onChange={(event) => setFirmData((current) => ({ ...current, name: event.target.value }))}
+                          disabled={!isFirmLeader || savingFirm}
+                          required
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-500/30"
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                        Workspace slug
+                        <input
+                          type="text"
+                          value={firmData.slug}
+                          readOnly
+                          className="mt-1 w-full cursor-not-allowed rounded-lg border auditrus-panel bg-slate-50 px-3 py-2 text-sm font-mono text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-400"
+                        />
+                        <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
+                          Used for URLs and integrations. Contact support to request a change.
+                        </span>
+                      </label>
+                    </section>
+
+                    <section className="grid gap-4 sm:grid-cols-2">
+                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                        Industry focus
+                        <input
+                          type="text"
+                          value={firmData.settings.industry}
+                          onChange={(event) => updateFirmSettings('industry', event.target.value)}
+                          disabled={!isFirmLeader || savingFirm}
+                          required
+                          placeholder="Public company audits"
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-500/30"
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                        Team size
+                        <input
+                          type="number"
+                          min={1}
+                          value={firmData.settings.team_size}
+                          onChange={(event) => updateFirmSettings('team_size', event.target.value)}
+                          disabled={!isFirmLeader || savingFirm}
+                          required
+                          placeholder="25"
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-500/30"
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                        Fiscal year end
+                        <input
+                          type="text"
+                          value={firmData.settings.fiscal_year_end}
+                          onChange={(event) => updateFirmSettings('fiscal_year_end', event.target.value)}
+                          disabled={!isFirmLeader || savingFirm}
+                          required
+                          placeholder="December 31"
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-500/30"
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                        Primary timezone
+                        <input
+                          type="text"
+                          value={firmData.settings.timezone}
+                          onChange={(event) => updateFirmSettings('timezone', event.target.value)}
+                          disabled={!isFirmLeader || savingFirm}
+                          required
+                          placeholder="America/New_York"
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-500/30"
+                        />
+                      </label>
+                    </section>
+
+                    <section className="grid gap-4 sm:grid-cols-2">
+                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                        Headquarters city
+                        <input
+                          type="text"
+                          value={firmData.settings.headquarters.city}
+                          onChange={(event) => updateHeadquarters('city', event.target.value)}
+                          disabled={!isFirmLeader || savingFirm}
+                          required
+                          placeholder="New York"
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-500/30"
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                        Headquarters country
+                        <input
+                          type="text"
+                          value={firmData.settings.headquarters.country}
+                          onChange={(event) => updateHeadquarters('country', event.target.value)}
+                          disabled={!isFirmLeader || savingFirm}
+                          required
+                          placeholder="United States"
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-500/30"
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                        Main phone number
+                        <input
+                          type="tel"
+                          value={firmData.settings.phone_number}
+                          onChange={(event) => updateFirmSettings('phone_number', event.target.value)}
+                          disabled={!isFirmLeader || savingFirm}
+                          placeholder="+1 (555) 123-4567"
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-500/30"
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                        Website
+                        <input
+                          type="url"
+                          value={firmData.settings.website}
+                          onChange={(event) => updateFirmSettings('website', event.target.value)}
+                          disabled={!isFirmLeader || savingFirm}
+                          placeholder="https://www.examplefirm.com"
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:cursor-not-allowed disabled:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-500/30"
+                        />
+                      </label>
+                    </section>
+
+                    {!isFirmLeader && (
+                      <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800 dark:border-blue-500/40 dark:bg-blue-500/10 dark:text-blue-200">
+                        Only firm administrators and partners can update these records. Contact your firm admin if something needs to change.
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900/60">
+                      <div>
+                        <p className="font-semibold text-slate-800 dark:text-slate-100">Need to refresh your brand assets?</p>
+                        <p className="text-slate-500 dark:text-slate-400">Send updated logos or color palettes to the AuditrUS support team.</p>
+                      </div>
+                      <a
+                        href="mailto:support@auditrus.com?subject=Firm%20branding%20update"
+                        className="inline-flex items-center gap-2 rounded-lg border border-blue-500 px-4 py-2 text-sm font-medium text-blue-600 transition hover:bg-blue-50 dark:border-blue-400 dark:text-blue-200 dark:hover:bg-blue-500/10"
+                      >
+                        <Mail className="h-4 w-4" />
+                        Contact support
+                      </a>
                     </div>
-                  </div>
 
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-slate-200">Firm Slug</label>
-                    <div className="px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 dark:bg-slate-800/60 dark:border-slate-600">
-                      <span className="text-gray-700 dark:text-slate-200">{firmData.slug || 'Not set'}</span>
-                    </div>
-                  </div>
-
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 dark:bg-blue-500/10 dark:border-blue-500/40">
-                    <p className="text-sm text-blue-800 dark:text-blue-200">
-                      <strong>Note:</strong> Firm settings can only be modified by firm administrators. Contact your firm admin to update these settings.
-                    </p>
-                  </div>
-                </div>
+                    {isFirmLeader && (
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={savingFirm}
+                          className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-blue-500 dark:hover:bg-blue-600"
+                        >
+                          {savingFirm ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                          {savingFirm ? 'Saving changes...' : 'Save firm settings'}
+                        </button>
+                      </div>
+                    )}
+                  </form>
+                )}
               </div>
             )}
 
             {activeTab === 'security' && (
-              <div className="p-6">
-                <h2 className="text-xl font-bold text-gray-900 mb-6 dark:text-slate-100">Change Password</h2>
+              <div className="space-y-6 p-6">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Security</h2>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Update your password and review upcoming security enhancements.</p>
+                </div>
 
-                <form onSubmit={handlePasswordChange} className="space-y-6">
+                <form onSubmit={handlePasswordChange} className="space-y-5 rounded-lg border auditrus-panel bg-slate-50 p-5 dark:bg-slate-900/40">
                   <div>
-                    <label htmlFor="newPassword" className="block text-sm font-medium text-gray-700 mb-1 dark:text-slate-200">
-                      New Password
+                    <label htmlFor="newPassword" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
+                      New password
                     </label>
                     <input
                       id="newPassword"
                       type="password"
                       value={passwordData.newPassword}
-                      onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-900 dark:border-slate-600 dark:text-slate-100"
-                      placeholder="Enter new password"
+                      onChange={(event) => setPasswordData((current) => ({ ...current, newPassword: event.target.value }))}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-500/30"
+                      placeholder="Enter a strong password"
                     />
-                    <p className="text-xs text-gray-500 mt-1 dark:text-slate-400">Must be at least 8 characters</p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Use at least 8 characters with a mix of letters, numbers, and symbols.</p>
                   </div>
 
                   <div>
-                    <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-1 dark:text-slate-200">
-                      Confirm New Password
+                    <label htmlFor="confirmPassword" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
+                      Confirm new password
                     </label>
                     <input
                       id="confirmPassword"
                       type="password"
                       value={passwordData.confirmPassword}
-                      onChange={(e) => setPasswordData({ ...passwordData, confirmPassword: e.target.value })}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-slate-900 dark:border-slate-600 dark:text-slate-100"
-                      placeholder="Confirm new password"
+                      onChange={(event) => setPasswordData((current) => ({ ...current, confirmPassword: event.target.value }))}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-500/30"
+                      placeholder="Re-enter password"
                     />
                   </div>
 
                   <button
                     type="submit"
-                    disabled={saving || !passwordData.newPassword || !passwordData.confirmPassword}
-                    className="w-full flex items-center justify-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 dark:bg-blue-500 dark:hover:bg-blue-600"
+                    disabled={savingPassword}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-60 dark:bg-blue-500 dark:hover:bg-blue-600"
                   >
                     <Shield className="h-4 w-4" />
-                    {saving ? 'Updating...' : 'Update Password'}
+                    {savingPassword ? 'Updating...' : 'Update password'}
                   </button>
                 </form>
 
-                <div className="mt-8 pt-8 border-t border-gray-200 dark:border-slate-700">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 dark:text-slate-100">Two-Factor Authentication</h3>
-                  <p className="text-sm text-gray-600 mb-4 dark:text-slate-300">
-                    Add an extra layer of security to your account by enabling two-factor authentication.
+                <section className="rounded-lg border border-slate-200 bg-white p-5 text-sm dark:border-slate-700 dark:bg-slate-900/50">
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Two-factor authentication (coming soon)</h3>
+                  <p className="mt-2 text-slate-600 dark:text-slate-300">
+                    We are preparing support for authenticator apps and SMS-based verification. Once released, all administrators will be prompted to enable 2FA.
                   </p>
-                  <button className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium dark:border-slate-600 dark:hover:bg-slate-700">
-                    Enable 2FA (Coming Soon)
+                  <button className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">
+                    Join early access waitlist
                   </button>
-                </div>
+                </section>
               </div>
             )}
 
             {activeTab === 'notifications' && (
-              <div className="p-6">
-                <h2 className="text-xl font-bold text-gray-900 mb-6 dark:text-slate-100">Notification Preferences</h2>
+              <div className="space-y-6 p-6">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Notification preferences</h2>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Choose which updates you receive.</p>
+                </div>
 
-                <div className="space-y-6">
-                  <div className="flex items-start justify-between py-4 border-b border-gray-200">
-                    <div>
-                      <h3 className="text-sm font-medium text-gray-900 dark:text-slate-100">Email Notifications</h3>
-                      <p className="text-sm text-gray-600 mt-1 dark:text-slate-300">
-                        Receive email notifications for important updates
-                      </p>
+                <form onSubmit={handleNotificationSave} className="space-y-4">
+                  <div className="rounded-lg border auditrus-panel bg-slate-50 p-4 dark:bg-slate-900/40">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Daily email summary</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">A consolidated digest of new comments, assignments, and deadlines.</p>
+                      </div>
+                      <label className="relative inline-flex cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="peer sr-only"
+                          checked={notificationPrefs.emailSummary}
+                          onChange={() => toggleNotificationPref('emailSummary')}
+                        />
+                        <div className="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-full peer-checked:after:border-white"></div>
+                      </label>
                     </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input type="checkbox" className="sr-only peer" defaultChecked />
-                      <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                    </label>
                   </div>
 
-                  <div className="flex items-start justify-between py-4 border-b border-gray-200">
-                    <div>
-                      <h3 className="text-sm font-medium text-gray-900 dark:text-slate-100">Workpaper Comments</h3>
-                      <p className="text-sm text-gray-600 mt-1 dark:text-slate-300">
-                        Get notified when someone comments on your workpapers
-                      </p>
+                  <div className="rounded-lg border auditrus-panel bg-slate-50 p-4 dark:bg-slate-900/40">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Workpaper comments</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">Get notified when teammates leave review notes or replies.</p>
+                      </div>
+                      <label className="relative inline-flex cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="peer sr-only"
+                          checked={notificationPrefs.workpaperComments}
+                          onChange={() => toggleNotificationPref('workpaperComments')}
+                        />
+                        <div className="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-full peer-checked:after:border-white"></div>
+                      </label>
                     </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input type="checkbox" className="sr-only peer" defaultChecked />
-                      <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                    </label>
                   </div>
 
-                  <div className="flex items-start justify-between py-4 border-b border-gray-200">
-                    <div>
-                      <h3 className="text-sm font-medium text-gray-900 dark:text-slate-100">Review Requests</h3>
-                      <p className="text-sm text-gray-600 mt-1 dark:text-slate-300">
-                        Notify when workpapers are ready for review
-                      </p>
+                  <div className="rounded-lg border auditrus-panel bg-slate-50 p-4 dark:bg-slate-900/40">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Deadline alerts</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">Push alerts for engagement phase transitions and outstanding approvals.</p>
+                      </div>
+                      <label className="relative inline-flex cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="peer sr-only"
+                          checked={notificationPrefs.deadlineAlerts}
+                          onChange={() => toggleNotificationPref('deadlineAlerts')}
+                        />
+                        <div className="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-full peer-checked:after:border-white"></div>
+                      </label>
                     </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input type="checkbox" className="sr-only peer" defaultChecked />
-                      <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                    </label>
                   </div>
 
-                  <div className="flex items-start justify-between py-4 border-b border-gray-200">
-                    <div>
-                      <h3 className="text-sm font-medium text-gray-900 dark:text-slate-100">Team Mentions</h3>
-                      <p className="text-sm text-gray-600 mt-1 dark:text-slate-300">
-                        Get notified when someone mentions you
-                      </p>
+                  <div className="rounded-lg border auditrus-panel bg-slate-50 p-4 dark:bg-slate-900/40">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Weekly digest</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">Every Monday morning, receive a wrap-up of firm activity.</p>
+                      </div>
+                      <label className="relative inline-flex cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="peer sr-only"
+                          checked={notificationPrefs.weeklyDigest}
+                          onChange={() => toggleNotificationPref('weeklyDigest')}
+                        />
+                        <div className="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-blue-600 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-full peer-checked:after:border-white"></div>
+                      </label>
                     </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input type="checkbox" className="sr-only peer" defaultChecked />
-                      <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                    </label>
                   </div>
 
-                  <div className="flex items-start justify-between py-4">
-                    <div>
-                      <h3 className="text-sm font-medium text-gray-900 dark:text-slate-100">Weekly Summary</h3>
-                      <p className="text-sm text-gray-600 mt-1 dark:text-slate-300">
-                        Receive a weekly summary of your engagement activity
-                      </p>
-                    </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input type="checkbox" className="sr-only peer" />
-                      <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                    </label>
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingNotifications}
+                      className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-60 dark:bg-blue-500 dark:hover:bg-blue-600"
+                    >
+                      <Save className="h-4 w-4" />
+                      {savingNotifications ? 'Saving...' : 'Save notification settings'}
+                    </button>
                   </div>
+                </form>
+              </div>
+            )}
+
+            {activeTab === 'compliance' && (
+              <div className="space-y-6 p-6">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Data & Compliance</h2>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Understand how AuditrUS stores and protects your audit evidence.</p>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="rounded-lg border auditrus-panel bg-slate-50 p-4 dark:bg-slate-900/40">
+                    <div className="flex items-start gap-3">
+                      <Database className="h-5 w-5 text-blue-500" />
+                      <div>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Data residency</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          Customer data is hosted within South African data centres (Johannesburg region) to align with POPIA and King IV guidance. Let us know if you require secondary replication within the EU or UK.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border auditrus-panel bg-slate-50 p-4 dark:bg-slate-900/40">
+                    <div className="flex items-start gap-3">
+                      <CalendarClock className="h-5 w-5 text-emerald-500" />
+                      <div>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Retention policy</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          Engagement archives are retained for seven years in line with SAICA and IRBA requirements. Request a bespoke retention window if your provincial regulator mandates a different period.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border auditrus-panel bg-slate-50 p-4 dark:bg-slate-900/40">
+                    <div className="flex items-start gap-3">
+                      <Shield className="h-5 w-5 text-purple-500" />
+                      <div>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Confidentiality & audits</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          AuditrUS maintains SOC 2 Type II controls with additional POPIA impact assessments performed annually. Email compliance@auditrus.com for our latest reports or to arrange a mutual NDA.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300">
+                  Need a signed DPA or custom retention schedule? Email <a href="mailto:compliance@auditrus.com" className="text-blue-600 hover:underline dark:text-blue-300">compliance@auditrus.com</a> and our team will assist you within one business day.
                 </div>
               </div>
             )}

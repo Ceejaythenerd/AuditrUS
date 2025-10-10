@@ -190,7 +190,7 @@ export type Database = {
           firm_id: string | null
           email: string
           full_name: string
-          role: 'partner' | 'manager' | 'senior' | 'staff'
+          role: 'admin' | 'partner' | 'manager' | 'senior' | 'staff'
           avatar_url: string | null
           signature_url: string | null
           is_active: boolean
@@ -202,7 +202,7 @@ export type Database = {
           firm_id?: string | null
           email: string
           full_name: string
-          role?: 'partner' | 'manager' | 'senior' | 'staff'
+          role?: 'admin' | 'partner' | 'manager' | 'senior' | 'staff'
           avatar_url?: string | null
           signature_url?: string | null
           is_active?: boolean
@@ -214,7 +214,7 @@ export type Database = {
           firm_id?: string | null
           email?: string
           full_name?: string
-          role?: 'partner' | 'manager' | 'senior' | 'staff'
+          role?: 'admin' | 'partner' | 'manager' | 'senior' | 'staff'
           avatar_url?: string | null
           signature_url?: string | null
           is_active?: boolean
@@ -385,7 +385,7 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
-      user_role: 'partner' | 'manager' | 'senior' | 'staff'
+      user_role: 'admin' | 'partner' | 'manager' | 'senior' | 'staff'
       engagement_status: 'planning' | 'fieldwork' | 'review' | 'complete'
       workpaper_status: 'draft' | 'prepared' | 'in_review' | 'changes_requested' | 'approved'
       sign_off_status: 'pending' | 'approved' | 'rejected'

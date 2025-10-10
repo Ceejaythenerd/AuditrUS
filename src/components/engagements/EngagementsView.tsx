@@ -635,7 +635,7 @@ function usePartners(firmId?: string) {
         .from('profiles')
         .select('id, full_name, role')
         .eq('firm_id', firmId)
-        .in('role', ['partner', 'manager'])
+        .in('role', ['admin', 'partner', 'manager'])
         .eq('is_active', true)
         .order('full_name');
 

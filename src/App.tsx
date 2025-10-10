@@ -15,6 +15,8 @@ import { NotificationsView } from './components/notifications/NotificationsView'
 import { SettingsView } from './components/settings/SettingsView';
 import { ProfileView } from './components/profile/ProfileView';
 import { TeamManagementView } from './components/team/TeamManagementView';
+import { ReportsView } from './components/reports/ReportsView';
+import { TaxAuditView } from './components/tax/TaxAuditView';
 
 function AppContent() {
   const { user, profile, loading } = useAuth();
@@ -47,10 +49,47 @@ function AppContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading...</p>
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900">
+        <div className="absolute inset-0 opacity-40">
+          <div className="pointer-events-none absolute -top-24 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-blue-500/40 blur-3xl" />
+          <div className="pointer-events-none absolute bottom-[-120px] left-1/4 h-72 w-72 rounded-full bg-indigo-500/30 blur-3xl" />
+          <div className="pointer-events-none absolute top-1/4 right-[-80px] h-64 w-64 rounded-full bg-sky-400/20 blur-3xl" />
+        </div>
+        <div className="relative flex flex-col items-center gap-6 rounded-3xl border border-white/10 bg-white/5 px-12 py-14 text-center shadow-[0_40px_120px_-40px_rgba(15,23,42,0.6)] backdrop-blur-xl">
+          <div className="inline-flex items-center gap-2 rounded-full bg-blue-500/20 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-blue-100">
+            AuditrUS
+          </div>
+          <div className="relative h-20 w-20">
+            <div className="absolute inset-0 rounded-full border-2 border-blue-200/50" />
+            <div className="absolute inset-2 rounded-full border-2 border-indigo-300/60 animate-[spin_8s_linear_infinite]" />
+            <div className="absolute inset-4 rounded-full border-2 border-transparent border-t-2 border-blue-400 animate-[spin_2s_linear_infinite]" />
+            <div className="absolute inset-6 rounded-full border-2 border-transparent border-t-2 border-sky-400 animate-[spin_3.5s_linear_infinite_reverse]" />
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="h-3.5 w-3.5 rounded-full bg-emerald-300 animate-[pulse_2.4s_ease-in-out_infinite] shadow-[0_0_12px_rgba(74,222,128,0.6)]" />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <span className="block text-sm font-semibold uppercase tracking-[0.28em] text-blue-100/90">
+              Audit with Clarity. Collaborate with Confidence.
+            </span>
+            <span className="block text-sm font-medium text-slate-200">
+              Preparing your secure workspace...
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 text-left text-xs text-blue-100/70 sm:grid-cols-2">
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> Checking credentials
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> Syncing firm policies
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> Updating dashboards
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> Loading engagement data
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -58,12 +97,19 @@ function AppContent() {
 
   if (!user || !profile) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-900 to-slate-900 flex items-center justify-center p-4">
-        {showSignUp ? (
-          <SignUpForm onToggle={() => setShowSignUp(false)} />
-        ) : (
-          <LoginForm onToggle={() => setShowSignUp(true)} />
-        )}
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900 p-4">
+        <div className="absolute inset-0 opacity-40">
+          <div className="pointer-events-none absolute -top-24 left-1/2 h-[520px] w-[520px] -translate-x-1/2 rounded-full bg-blue-500/40 blur-3xl" />
+          <div className="pointer-events-none absolute bottom-[-140px] left-1/4 h-80 w-80 rounded-full bg-indigo-500/30 blur-3xl" />
+          <div className="pointer-events-none absolute top-1/3 right-[-100px] h-72 w-72 rounded-full bg-sky-400/25 blur-3xl" />
+        </div>
+        <div className="relative w-full max-w-6xl">
+          {showSignUp ? (
+            <SignUpForm onToggle={() => setShowSignUp(false)} />
+          ) : (
+            <LoginForm onToggle={() => setShowSignUp(true)} />
+          )}
+        </div>
       </div>
     );
   }
@@ -96,13 +142,9 @@ function AppContent() {
         {activeView === 'workpapers' && (
           <WorkpapersView engagementId={selectedEngagementId} />
         )}
+        {activeView === 'tax' && <TaxAuditView />}
         {activeView === 'time' && <TimeTrackingView />}
-        {activeView === 'reports' && (
-          <div className="p-8 bg-slate-100 dark:bg-slate-900 dark:text-slate-100 min-h-full">
-            <h1 className="text-3xl font-bold text-gray-900 mb-4 dark:text-slate-100">Reports & Analytics</h1>
-            <p className="text-gray-600 dark:text-slate-300">Advanced reporting features coming soon.</p>
-          </div>
-        )}
+        {activeView === 'reports' && <ReportsView />}
         {activeView === 'notifications' && <NotificationsView />}
         {activeView === 'team' && <TeamManagementView />}
         {activeView === 'settings' && <SettingsView />}

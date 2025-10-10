@@ -804,17 +804,17 @@ export function SettingsView() {
               <div className="space-y-6 p-6">
                 <div>
                   <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Data & Compliance</h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">Understand how AuditrUS stores and protects your audit evidence.</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Review the safeguards that keep your audit files, evidence, and personal data protected.</p>
                 </div>
 
-                <div className="space-y-4">
+                <div className="grid gap-4 lg:grid-cols-2">
                   <div className="rounded-lg border auditrus-panel bg-slate-50 p-4 dark:bg-slate-900/40">
                     <div className="flex items-start gap-3">
                       <Database className="h-5 w-5 text-blue-500" />
                       <div>
-                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Data residency</h3>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Regional data residency</h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                          Customer data is hosted within South African data centres (Johannesburg region) to align with POPIA and King IV guidance. Let us know if you require secondary replication within the EU or UK.
+                          Primary workloads operate in the AWS Africa (Cape Town) region with warm failover in the EU (Ireland) region. This topology satisfies POPIA residency requirements while providing an EU-aligned redundancy option upon request.
                         </p>
                       </div>
                     </div>
@@ -824,9 +824,9 @@ export function SettingsView() {
                     <div className="flex items-start gap-3">
                       <CalendarClock className="h-5 w-5 text-emerald-500" />
                       <div>
-                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Retention policy</h3>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Retention & deletion</h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                          Engagement archives are retained for seven years in line with SAICA and IRBA requirements. Request a bespoke retention window if your provincial regulator mandates a different period.
+                          Engagement artefacts are retained for seven years by default in line with SAICA and IRBA guidance. Firm administrators can request accelerated deletion or extended retention windows per engagement from the compliance desk.
                         </p>
                       </div>
                     </div>
@@ -836,9 +836,21 @@ export function SettingsView() {
                     <div className="flex items-start gap-3">
                       <Shield className="h-5 w-5 text-purple-500" />
                       <div>
-                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Confidentiality & audits</h3>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Security attestations</h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                          AuditrUS maintains SOC 2 Type II controls with additional POPIA impact assessments performed annually. Email compliance@auditrus.com for our latest reports or to arrange a mutual NDA.
+                          AuditrUS is independently audited against SOC 2 Type II controls and performs annual POPIA impact assessments. ISO 27001 certification is in progress with completion targeted for Q4. Third-party vendor due diligence reports are available under NDA.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border auditrus-panel bg-slate-50 p-4 dark:bg-slate-900/40">
+                    <div className="flex items-start gap-3">
+                      <Shield className="h-5 w-5 text-sky-500" />
+                      <div>
+                        <h3 className="text-sm font-medium text-slate-800 dark:text-slate-100">Encryption & access</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          Evidence uploads are encrypted in transit (TLS 1.3) and at rest (AES-256) with per-tenant keys. Least-privilege RBAC is enforced via Supabase policies and quarterly access reviews, and audit logs retain immutable sign-off trails.
                         </p>
                       </div>
                     </div>
@@ -846,7 +858,7 @@ export function SettingsView() {
                 </div>
 
                 <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300">
-                  Need a signed DPA or custom retention schedule? Email <a href="mailto:compliance@auditrus.com" className="text-blue-600 hover:underline dark:text-blue-300">compliance@auditrus.com</a> and our team will assist you within one business day.
+                  Need a signed DPA, sub-processor list, or bespoke retention schedule? Email <a href="mailto:compliance@auditrus.com" className="text-blue-600 hover:underline dark:text-blue-300">compliance@auditrus.com</a> and the compliance team will respond within one business day.
                 </div>
               </div>
             )}

@@ -27,7 +27,11 @@ export function SignUpForm({ onToggle }: { onToggle: () => void }) {
 
     try {
       const normalizedFirmName = firmName.trim();
-      const slug = normalizedFirmName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const baseSlug = normalizedFirmName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '');
+      const slug = `${baseSlug || 'firm'}-${crypto.randomUUID().slice(0, 8)}`;
 
       const { data: authData, error: signUpError } = await supabase.auth.signUp({
         email,
@@ -42,9 +46,12 @@ export function SignUpForm({ onToggle }: { onToggle: () => void }) {
       if (signUpError) throw signUpError;
 
       if (authData.user) {
-        const { data: firm, error: firmError } = await supabase
+        const firmId = crypto.randomUUID();
+
+        const { error: firmError } = await supabase
           .from('firms')
           .insert({
+            id: firmId,
             name: normalizedFirmName,
             slug,
             settings: {
@@ -60,9 +67,7 @@ export function SignUpForm({ onToggle }: { onToggle: () => void }) {
               },
               created_via: 'self_service_signup',
             },
-          })
-          .select()
-          .single();
+          });
 
         if (firmError) throw firmError;
 
@@ -70,7 +75,7 @@ export function SignUpForm({ onToggle }: { onToggle: () => void }) {
           .from('profiles')
           .insert({
             id: authData.user.id,
-            firm_id: firm.id,
+            firm_id: firmId,
             email: authData.user.email!,
             full_name: fullName,
             role: 'partner',
@@ -82,7 +87,11 @@ export function SignUpForm({ onToggle }: { onToggle: () => void }) {
         setLoading(false);
       }
     } catch (err: any) {
-      setError(err.message);
+      if (err?.code === '23505') {
+        setError('A workspace with this firm information already exists. Try a different firm name.');
+      } else {
+        setError(err?.message ?? 'Something went wrong while creating your workspace. Please try again.');
+      }
       setLoading(false);
     }
   };
